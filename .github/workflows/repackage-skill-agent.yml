@@ -80,6 +80,7 @@ jobs:
         working-directory: dify-plugin-repackaging
         shell: bash
         env:
+          GITHUB_API_URL: https://github.com
           PIP_MIRROR_URL: ${{ inputs.pypi_index }}
         run: |
           chmod +x ./plugin_repackaging.sh
