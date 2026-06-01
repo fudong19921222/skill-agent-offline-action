@@ -76,21 +76,28 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Download Skill_Agent package
+        shell: bash
+        run: |
+          mkdir -p downloads
+          curl -fL \
+            "https://github.com/${{ inputs.plugin_repo }}/releases/download/${{ inputs.release_tag }}/${{ inputs.asset_name }}" \
+            -o "downloads/${{ inputs.asset_name }}"
+          file "downloads/${{ inputs.asset_name }}"
+          ls -lh "downloads/${{ inputs.asset_name }}"
+
       - name: Repackage Skill_Agent
         working-directory: dify-plugin-repackaging
         shell: bash
         env:
-          GITHUB_API_URL: https://github.com
           PIP_MIRROR_URL: ${{ inputs.pypi_index }}
         run: |
           chmod +x ./plugin_repackaging.sh
           ./plugin_repackaging.sh \
             -p "${{ matrix.platform }}" \
             -s "${{ matrix.suffix }}" \
-            github \
-            "${{ inputs.plugin_repo }}" \
-            "${{ inputs.release_tag }}" \
-            "${{ inputs.asset_name }}"
+            local \
+            "../downloads/${{ inputs.asset_name }}"
 
       - name: Collect artifact
         shell: bash
