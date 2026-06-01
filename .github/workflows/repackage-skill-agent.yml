@@ -1,0 +1,107 @@
+name: Repackage Skill_Agent Offline
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin_repo:
+        description: "GitHub plugin repository"
+        required: true
+        default: "lfenghx/skill_agent"
+        type: string
+      release_tag:
+        description: "GitHub release tag"
+        required: true
+        default: "V0.0.3"
+        type: string
+      asset_name:
+        description: "Release asset name"
+        required: true
+        default: "skill_agent-0.0.3.difypkg"
+        type: string
+      target_arch:
+        description: "Target architecture"
+        required: true
+        default: "amd64"
+        type: choice
+        options:
+          - amd64
+          - arm64
+          - both
+      pypi_index:
+        description: "PyPI index used while building"
+        required: true
+        default: "https://pypi.org/simple"
+        type: string
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - id: matrix
+        shell: bash
+        run: |
+          case "${{ inputs.target_arch }}" in
+            amd64)
+              echo 'matrix={"include":[{"arch":"amd64","platform":"manylinux2014_x86_64","suffix":"offline-amd64"}]}' >> "$GITHUB_OUTPUT"
+              ;;
+            arm64)
+              echo 'matrix={"include":[{"arch":"arm64","platform":"manylinux2014_aarch64","suffix":"offline-arm64"}]}' >> "$GITHUB_OUTPUT"
+              ;;
+            both)
+              echo 'matrix={"include":[{"arch":"amd64","platform":"manylinux2014_x86_64","suffix":"offline-amd64"},{"arch":"arm64","platform":"manylinux2014_aarch64","suffix":"offline-arm64"}]}' >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
+  repackage:
+    needs: resolve
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+
+    steps:
+      - name: Checkout wrapper repository
+        uses: actions/checkout@v4
+
+      - name: Checkout dify-plugin-repackaging
+        uses: actions/checkout@v4
+        with:
+          repository: junjiem/dify-plugin-repackaging
+          path: dify-plugin-repackaging
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Repackage Skill_Agent
+        working-directory: dify-plugin-repackaging
+        shell: bash
+        env:
+          PIP_MIRROR_URL: ${{ inputs.pypi_index }}
+        run: |
+          chmod +x ./plugin_repackaging.sh
+          ./plugin_repackaging.sh \
+            -p "${{ matrix.platform }}" \
+            -s "${{ matrix.suffix }}" \
+            github \
+            "${{ inputs.plugin_repo }}" \
+            "${{ inputs.release_tag }}" \
+            "${{ inputs.asset_name }}"
+
+      - name: Collect artifact
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          find dify-plugin-repackaging -maxdepth 1 -type f -name "*-${{ matrix.suffix }}.difypkg" -exec cp {} artifacts/ \;
+          test -n "$(find artifacts -type f -name '*.difypkg' -print -quit)"
+          ls -lh artifacts
+
+      - name: Upload offline package
+        uses: actions/upload-artifact@v4
+        with:
+          name: skill-agent-${{ matrix.arch }}-offline
+          path: artifacts/*.difypkg
+          if-no-files-found: error
